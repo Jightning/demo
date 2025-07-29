@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+:root {
+  font-family: "Open Sans", sans-serif;
+
+  color-scheme: light dark;
+  color: rgba(255, 255, 255, 0.87);
+  background-color: #FFF;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  user-select: none;
+  -ms-overflow-style: none;  /* Internet Explorer 10+ */
+  scrollbar-width: none;
+
+}
+
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+img {
+  max-width: none !important;
+}
+
+@theme inline {
+  --color-grey-lighter: #E6E9ED;
+  --color-grey-dark: #353B48;
+}
