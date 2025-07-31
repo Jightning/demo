@@ -1,15 +1,17 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import svgPaths from "./svg-l1fb30z35a";
 import { AIChatContext } from "../providers/Provider";
+import { useClaudeAPI } from "../hooks/useClaudeAPI";
 
 export default function AIInput() {
-	const {isAIChatOpen, setConversation} = useContext(AIChatContext);
+	const {isAIChatOpen, setConversation, sendMessage } = useContext(AIChatContext);
 	const [inputValue, setInputValue] = useState("");
 	const textBoxRef = useRef<HTMLInputElement>(null)
+    const { callAPI } = useClaudeAPI()
 
 	const handleSubmit = () => {
 		if (inputValue) {
- 			setConversation(prev => [...prev, {user: 'human', message: inputValue}, {user: 'ai', message: "Placeholder"}])
+ 			sendMessage(inputValue)
 			setInputValue("");
 		}
 	}
