@@ -61,8 +61,8 @@ export const useClaudeAPI = () => {
      			console.log(text);
     		});
 			// console.log(response);
+			
 			const finalMessage = (await stream.finalMessage()).content[0].type || "Sorry, something went wrong.";
-			console.log("Final message from stream:", finalMessage);
 			return { content: finalMessage, status: 200 };
 			// const response = await fetch('https://api.anthropic.com/v1/messages', {
         	//   	method: 'POST',
@@ -81,17 +81,6 @@ export const useClaudeAPI = () => {
         	//   	}),
         	// });
 
-			// console.log("Claude API response status:", response);
-			// const data = await response.json();
-
-			setIsPrevMessageLoading(false)
-
-			// if (response.ok && data && data.content && data.content[0] && data.content[0].text) {
-			// 	setConversation(prev => [...prev, {role: 'assistant', content: data.content[0].text}])
-			// 	return { content: "Success", status: response.status };
-			// } else {
-			// 	return { content: "Sorry, something went wrong with the response.", status: response.status };
-			// }
 		} catch (error: any) {
 			console.error('API Error:', error);
 			setIsPrevMessageLoading(false)

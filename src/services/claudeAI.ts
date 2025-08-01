@@ -1,34 +1,33 @@
-import Anthropic from "@anthropic-ai/sdk";
 import type { AIChatMessageInterface, CallAPIType } from "../types";
 
 const anthropicApiKey = import.meta.env.VITE_CLAUDE_API_KEY	
+const MCPURL = import.meta.env.VITE_CLAUDE_MCP_URL
+
+const availableTools = [
+    {
+        name: "bridgeline_merchandising_tool",
+        description: "Use this tool to get information or perform actions related to Bridgeline Merchandising. The input should be a clear, natural language query about what you want to do.",
+        input_schema: {
+            type: "object",
+            properties: {
+                query: {
+                    type: "string",
+                    description: "The user's request for the Bridgeline Merchandising service."
+                }
+            },
+            required: ["query"]
+        }
+    }
+];
 
 export const claudeMessageStream = async (
-	newMessage: AIChatMessageInterface["content"][number]["text"],
+	messages: AIChatMessageInterface[],
 	signal?: AbortSignal
 ): Promise<ReadableStreamDefaultReader> => {
 	// if (!newMessage || newMessage.trim() === "") return
 	// if (!anthropicApiKey) return
-	
-	// const anthropic = new Anthropic({
-	// 	apiKey: anthropicApiKey,
-	// 	dangerouslyAllowBrowser: true
-	// });
-	
-	// const stream  = await anthropic.beta.messages.create({
-	// 	model: "claude-sonnet-4-20250514",
-	// 	max_tokens: 1024,
-	// 	messages: [{role: 'user', content: [{type: 'text', text: newMessage}]}],
-	// 	stream: true,
-	// 	mcp_servers: [
-	// 		{
-	// 			"type": "url",
-	// 			"url": import.meta.env.VITE_CLAUDE_MCP_SERVER_URL,
-	// 			"name": "Bridgeline Merchandising MCP"
-	// 		}
-	// 	]
-	// }, { signal })
 
+	console.log(messages)
 	const response = await fetch('/anthropic/v1/messages', {
 		method: 'POST',
 		headers: {
@@ -41,10 +40,16 @@ export const claudeMessageStream = async (
 		body: JSON.stringify({
 			model: 'claude-sonnet-4-20250514',
 			max_tokens: 1024,
-			system: `You are Claude in a casual chat app. Your main purpose is to assist the customer in whatever they may need.`,
-			messages: [{role: 'user', content: newMessage}],
+			system: `You are a helpful assistant with access to a 'Bridgeline Merchandising' tool. `,
+			messages,
 			stream: true,
-
+			mcp_servers: [
+    			{
+    			  	"type": "url",
+    			  	"url": MCPURL,
+    			  	"name": "Bridgeline Merchandising MCP"
+				}
+    		]
 		}),
 		signal
 	});
@@ -55,3 +60,5 @@ export const claudeMessageStream = async (
 	
 	return response.body.getReader()
 }
+
+// When the user asks a question that requires accessing this service, you must use the provided tool. DO NOT ACCESS THE SERVER WITHOUT USER PERMISSION

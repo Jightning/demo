@@ -20,30 +20,30 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 	const [isPrevMessageLoading, setIsPrevMessageLoading] = useState(false);
 	const abortControllerRef = useRef<AbortController | null>(null);
 
-	// Handle Loading State
-	useEffect(() => {
-		console.log(isPrevMessageLoading)
-		if (conversation.length > 0) {
-			const lastMessage = conversation[conversation.length - 1];
-			if (isPrevMessageLoading) {
-				setConversation(prev => [...prev, {role: (lastMessage.role == "assistant" ? "assistant" : "user"), content: [{type: "loading_state"}]}]);
-			} else if (lastMessage.content[0].type === "loading_state") {
-				setConversation(prev => [...prev.slice(0, -1)]);
-			}
-		}
-		console.log("Conversation updated:", conversation);
-	}, [isPrevMessageLoading])
+	// // Handle Loading State
+	// useEffect(() => {
+	// 	console.log(isPrevMessageLoading)
+	// 	if (conversation.length > 0) {
+	// 		const lastMessage = conversation[conversation.length - 1];
+	// 		if (isPrevMessageLoading) {
+	// 			setConversation(prev => [...prev, {role: (lastMessage.role == "assistant" ? "assistant" : "user"), content: [{type: "loading_state"}]}]);
+	// 		} else if (lastMessage.content[0].type === "loading_state") {
+	// 			setConversation(prev => [...prev.slice(0, -1)]);
+	// 		}
+	// 	}
+	// 	console.log("Conversation updated:", conversation);
+	// }, [isPrevMessageLoading])
 
 	// Remove loading state fragment from the most recent message
-	const removeLoadingState = useCallback(() => {
-		setConversation(prev => {
-			if (prev.length === 0) return prev;
-			const lastMsg = prev[prev.length - 1];
-			const filteredContent = lastMsg.content.filter(fragment => fragment.type !== "loading_state");
-			const updatedLastMsg = { ...lastMsg, content: filteredContent };
-			return [...prev.slice(0, -1), updatedLastMsg];
-		});
-	}, [setConversation]);
+	// const removeLoadingState = useCallback(() => {
+	// 	setConversation(prev => {
+	// 		if (prev.length === 0) return prev;
+	// 		const lastMsg = prev[prev.length - 1];
+	// 		const filteredContent = lastMsg.content.filter(fragment => fragment.type !== "loading_state");
+	// 		const updatedLastMsg = { ...lastMsg, content: filteredContent };
+	// 		return [...prev.slice(0, -1), updatedLastMsg];
+	// 	});
+	// }, [setConversation]);
 
 	const setNewUserMessage = useCallback(async (newMessage: AIChatMessageInterface["content"][number]["text"]): Promise<CallAPIType> => {
 		setConversation(prev => [...prev, { role: 'user', content: [{ type: 'text', text: newMessage }] }]);
@@ -86,17 +86,27 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 			return [...prev, { role: prev[prev.length - 1].role === "user" ? "assistant" : "user", content }];
 		});
 	}, [setConversation]);
+	useEffect(() => console.log(conversation), [conversation])
 
+	
 	const sendMessage = useCallback(async (newMessage: AIChatMessageInterface["content"][number]["text"]): Promise<any> => {
-		addNewMessage([{ type: 'text', text: newMessage }]);
-		addNewMessage([{ type: 'loading_state' }]);
-		// setIsPrevMessageLoading(true);
+		// addNewMessage([{ type: 'text', text: newMessage }]);
+		// addNewMessage([{ type: 'loading_state' }]);
+		const newMessageObject: AIChatMessageInterface = { role: 'user', content: [{ type: 'text', text: newMessage }] };
+		
+		const newConversation: AIChatMessageInterface[] = [
+			...conversation, 
+			newMessageObject
+		];
+		setConversation(newConversation);
+		addNewMessage([]);
 
 		abortControllerRef.current = new AbortController();
         const signal = abortControllerRef.current.signal;
 
 		try {
-			const reader = await claudeMessageStream(newMessage, signal);
+			setIsPrevMessageLoading(true);
+			const reader = await claudeMessageStream(newConversation, signal);
 			
 		    const decoder = new TextDecoder('utf-8');
             let buffer = '';
@@ -110,27 +120,21 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 				buffer += decoder.decode(value, { stream: true });
 
 				const parts = buffer.split('\n');
-				buffer = parts.pop() || ''; // Keep incomplete last line in buffer
+				buffer = parts.pop() || '';
 
                 for (const line of parts) {
+					console.log(line)
                     if (line.startsWith('data: ')) {
                         try {
-                            const eventData = JSON.parse(line.substring(6)); // Remove "data: " prefix
-                            console.log('Received event:', eventData); // Debugging: See raw events
+                            const eventData = JSON.parse(line.substring(6));
 
-                            // *** PARSE ANTHROPIC-LIKE EVENTS ***
-                            // Your MCP server should ideally be sending events
-                            // that mimic Anthropic's MessageStreamEvent structure
                             if (eventData.type === 'content_block_delta' && eventData.delta?.type === 'text_delta') {
                                 accumulatedContent += eventData.delta.text;
-								console.log("Accumulated content:", accumulatedContent);
                                 addFragmentToLastMessage({type: "text", text: eventData.delta.text});
                             } else if (eventData.type === 'message_stop') {
-                                // Explicit signal from server that message is complete
-                                reader.cancel(); // Stop reading from the stream
-                                break; // Exit the loop
+                                reader.cancel(); 
+                                break;
                             }
-                            // You can handle other event types (message_start, ping, etc.) if useful
                         } catch (parseError) {
                             console.error('Error parsing SSE data:', parseError, 'Raw line:', line);
                         }
@@ -144,17 +148,15 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
                 console.log('Fetch aborted.');
             } else {
                 console.error('Error during streaming from MCP server:', error);
-                // setMessages((prevMessages) => [...prevMessages, { role: 'system', content: `Error: ${error.message}` }]);
             }
 
 			console.error("Error sending message:", error);
-			setIsPrevMessageLoading(false);
 			return { content: "Error sending message", status: 500 };
 		} finally {
-            setIsPrevMessageLoading(false);
             abortControllerRef.current = null;
+			setIsPrevMessageLoading(false);
         }
-	}, [setIsPrevMessageLoading]);
+	}, [conversation, setIsPrevMessageLoading]);
 
 	return { 
 		conversation, 
@@ -164,7 +166,5 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 		setNewUserMessage,
 		
 		sendMessage,
-		
-		removeLoadingState
 	};
 };

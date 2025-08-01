@@ -15,32 +15,21 @@ import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm';
 
 
-export const AISection = ({ width, setWidth }: { width: number, setWidth: (w: number) => void }) => {
-    const {isAIChatOpen, setIsAIChatOpen, conversation, resetConversation} = useContext(AIChatContext);
-    const messagesEndRef = useRef<HTMLDivElement>(null)
+export const AISection = () => {
+    const {isAIChatOpen, setIsAIChatOpen, conversation, resetConversation, isPrevMessageLoading} = useContext(AIChatContext);
     const [typedLength, setTypedLength] = useState(0);
+
+    const chatContainerRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+    // Check if the ref has been attached to the DOM element
+    if (chatContainerRef.current) {
+      // The core logic: set the scrollTop to the scrollHeight
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+    }
+  }, [conversation]); 
 
     const resizing = useRef(false);
 
-    // Mouse event handlers for resizing
-    useEffect(() => {
-        const handleMouseMove = (e: MouseEvent) => {
-            if (!resizing.current) return;
-            // Calculate new width from right edge
-            const windowWidth = window.innerWidth;
-            const newWidth = Math.min(Math.max(windowWidth - e.clientX, 280), 800); // min 280, max 800 px
-            setWidth(newWidth);
-        };
-        const handleMouseUp = () => {
-            resizing.current = false;
-        };
-        window.addEventListener('mousemove', handleMouseMove);
-        window.addEventListener('mouseup', handleMouseUp);
-        return () => {
-            window.removeEventListener('mousemove', handleMouseMove);
-            window.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, [setWidth]);
 
     const lastAssistantIndex = (() => {
         for (let i = conversation.length - 1; i >= 0; i--) {
@@ -49,31 +38,27 @@ export const AISection = ({ width, setWidth }: { width: number, setWidth: (w: nu
         return -1;
     })();
 
-    // Get the full text of the most recent assistant message
+
     const lastAssistantText = lastAssistantIndex >= 0
         ? conversation[lastAssistantIndex].content.filter(f => f.type !== "loading_state").map(f => f.text).join("")
         : "";
 
-    // Reset or update the typing effect when the last assistant message changes or grows
     useEffect(() => {
         if (lastAssistantIndex === -1) {
             setTypedLength(0);
             return;
         }
         setTypedLength(prev => {
-            // If the message grew, keep the current progress, else reset
             if (prev > lastAssistantText.length) return lastAssistantText.length;
             return prev;
         });
     }, [lastAssistantIndex, lastAssistantText.length]);
 
-    // Typing animation effect for the most recent assistant message
+    // Typing animation
     useEffect(() => {
         if (lastAssistantIndex === -1) return;
         if (typedLength >= lastAssistantText.length) return;
 
-        // Adjust typing speed: longer messages type faster
-        // Example: 0-100 chars: 30ms, 100-300: 15ms, 300+: 5ms per tick
         let delay = 30;
         if (lastAssistantText.length > 300) {
             delay = 5;
@@ -81,7 +66,6 @@ export const AISection = ({ width, setWidth }: { width: number, setWidth: (w: nu
             delay = 15;
         }
 
-        // Optionally, adjust chars per tick for very long messages
         let charsPerTick = 2;
         if (lastAssistantText.length > 500) charsPerTick = 4;
 
@@ -92,23 +76,17 @@ export const AISection = ({ width, setWidth }: { width: number, setWidth: (w: nu
         return () => clearTimeout(timeout);
     }, [typedLength, lastAssistantText, lastAssistantIndex]);
 
-    useEffect(() => {
-        if (messagesEndRef.current && isAIChatOpen) {
-            messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
-        }
-    }, [conversation, isAIChatOpen]);
-
 
     return (
         <div
             className={`
-                h-full bg-white z-20
+                h-full w-[400px] bg-white z-20
                 transition-transform duration-500
                 ${isAIChatOpen ? 'translate-x-0' : 'translate-x-full'}
                 flex items-start flex-col
                 absolute right-0 top-0
             `}
-            style={{ pointerEvents: isAIChatOpen ? 'auto' : 'none', width }}
+            style={{ pointerEvents: isAIChatOpen ? 'auto' : 'none' }}
         >
             <div className="w-full relative flex-shrink-0">
                 <img
@@ -134,12 +112,16 @@ export const AISection = ({ width, setWidth }: { width: number, setWidth: (w: nu
                     />
                 </div>
             </div>
+
             <div className="flex-1 w-full p-[12px] flex flex-col gap-[6px] overflow-hidden border-1 border-grey-lighter min-h-0">
-                <div className="flex-1 w-full border-1 border-grey-lighter rounded-lg overflow-auto mb-3 text-grey-dark leading-[140%] text-[16px] font-normal min-h-0 py-2" >
+                <div 
+                    className="flex-1 w-full border-1 border-grey-lighter rounded-lg overflow-auto mb-3 text-grey-dark leading-[140%] text-[16px] font-normal min-h-0 py-4"
+                    ref={chatContainerRef}
+                >
                    {conversation.map((entry, index) => {
                         const textFragments = entry.content.filter(f => f.type !== "loading_state").map(f => f.text).join("");
-                        const isLoading = entry.content.some(f => f.type === "loading_state");
-                        if (textFragments.trim() === "" && !isLoading) return null;
+                        const isLoading = index === conversation.length - 1 && isPrevMessageLoading
+                        // if (textFragments.trim() === "" && !isLoading) return null;
                         let displayText = textFragments;
                         if (entry.role === "assistant" && index === lastAssistantIndex) {
                             displayText = textFragments.slice(0, typedLength);
@@ -153,11 +135,8 @@ export const AISection = ({ width, setWidth }: { width: number, setWidth: (w: nu
                             </div>
                         );
                     })}
-                    <div ref={messagesEndRef}/>
                 </div>  
-                <div className='w-full'>
-                    <AIInput />
-                </div>
+                <AIInput />
             </div>
 
             <div
@@ -167,6 +146,8 @@ export const AISection = ({ width, setWidth }: { width: number, setWidth: (w: nu
         </div>
     );
 }
+
+
 
 const Icon = (props: {role: string, loading?: boolean}) => {
     const className = `w-6 h-6${props.loading ? ' animate-pulse' : ''}`;
