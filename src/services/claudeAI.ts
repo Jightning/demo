@@ -20,6 +20,23 @@ const availableTools = [
     }
 ];
 
+const tools = [
+	{
+  		name: "pdf_creation_tool",
+  		description: "Use this tool to create a PDF document. The input should be a clear, natural language query about what you want the PDF to contain.",
+  		input_schema: {
+  		  	type: "object",
+  		  	properties: {
+  		   	 	content: {
+  		      		type: "string",
+  		     		description: "The content that will be included in the PDF."
+  		    	}
+  		  	},
+  		  	required: ["content"]
+  		}
+	}
+]
+
 export const claudeMessageStream = async (
 	messages: AIChatMessageInterface[],
 	signal?: AbortSignal
@@ -39,9 +56,10 @@ export const claudeMessageStream = async (
 		},
 		body: JSON.stringify({
 			model: 'claude-sonnet-4-20250514',
-			max_tokens: 1024,
-			system: `You are a helpful assistant with access to a 'Bridgeline Merchandising' tool. `,
+			max_tokens: 8192,
+			system: `You are a helpful assistant with access to a 'Bridgeline Merchandising' tool. When asked to discuss tools, you MUST only mentions the tools related to the Bridgeline Merchandising MCP`,
 			messages,
+			tools,
 			stream: true,
 			mcp_servers: [
     			{

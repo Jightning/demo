@@ -1,19 +1,25 @@
-import { useRef, useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useEffect, useState, use } from "react";
 import type { AIChatMessageInterface, CallAPIType } from "../types";
 import { claudeMessageStream } from "../services/claudeAI";
+import convert from 'xml-js'
+
+
 /*
 
 Message queue hook to manage conversation state, loading states, and message sending.
 
 Conversation is an array of messages, each with the following:
 	- role: user or assistant
-	- content: array of fragments, each with type, so for loading states, mcp requests, artifacts, etc. 
+	- content: array of content blocks (fragment), each with type, so for, mcp requests, artifacts, etc. 
 
-Loading State:
-	- When a message is being processed/sent, a loading state fragment is added to the most recent message (last object in conversation).
-	- When the response is received, the loading state fragment is removed.
+Setting up a new "artifact":
+    - Make sure that a case is made to check for the tool call for that artifact
+	- Setup a way to convert the artifact into something the AI API can then receive (most likely into text/content)
 
-
+Current Artifacts:
+PDF:
+	- Uses the 'pdf_creation_tool'
+	- Outputs a JSON for the pdf which is then converted
 */
 export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) => {
 	const [conversation, setConversation] = useState<AIChatMessageInterface[]>(initialConversation);
@@ -61,6 +67,29 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 		});
 	}, [setConversation]);
 
+	const appendDelta = useCallback((delta: string) => {
+		setConversation((prev: AIChatMessageInterface[]) => {
+			if (prev.length === 0) {
+				return initialConversation;
+			}
+			const lastMsg = prev[prev.length - 1];
+			const lastContentBlock = lastMsg.content[lastMsg.content.length - 1]
+			const updatedLastMsg = { ...lastMsg, content: [...lastMsg.content.slice(0, -1), {...lastContentBlock, text: (lastContentBlock?.text ?? "") + delta}] };
+			return [...prev.slice(0, -1), updatedLastMsg]
+		})
+	}, [])
+
+	const replaceLastWithError = useCallback(async (errorMsg: string) => {
+		setConversation((prev: AIChatMessageInterface[]) => {
+			if (prev.length === 0) {
+				return initialConversation;
+			}
+			const lastMsg = prev[prev.length - 1]
+			const updatedMsg: AIChatMessageInterface = {role: lastMsg.role, content: [{type: "text", text: errorMsg}]}
+			return [...prev.slice(0, -1), updatedMsg]
+		})
+	}, []);
+
 	// Append streaming data to the last assistant message, or create a new assistant message if needed
 	const appendStreamingData = useCallback(
 		(fragment: AIChatMessageInterface["content"][number]) => {
@@ -86,9 +115,7 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 			return [...prev, { role: prev[prev.length - 1].role === "user" ? "assistant" : "user", content }];
 		});
 	}, [setConversation]);
-	useEffect(() => console.log(conversation), [conversation])
 
-	
 	const sendMessage = useCallback(async (newMessage: AIChatMessageInterface["content"][number]["text"]): Promise<any> => {
 		// addNewMessage([{ type: 'text', text: newMessage }]);
 		// addNewMessage([{ type: 'loading_state' }]);
@@ -106,11 +133,10 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 
 		try {
 			setIsPrevMessageLoading(true);
-			const reader = await claudeMessageStream(newConversation, signal);
+			const reader = await claudeMessageStream(newConversation.map(msg => ({...msg, content: msg.content.filter(f => f.type === "text")})), signal);
 			
 		    const decoder = new TextDecoder('utf-8');
             let buffer = '';
-            let accumulatedContent = '';
 
 
 			while (true) {
@@ -128,15 +154,69 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
                         try {
                             const eventData = JSON.parse(line.substring(6));
 
-                            if (eventData.type === 'content_block_delta' && eventData.delta?.type === 'text_delta') {
-                                accumulatedContent += eventData.delta.text;
-                                addFragmentToLastMessage({type: "text", text: eventData.delta.text});
-                            } else if (eventData.type === 'message_stop') {
-                                reader.cancel(); 
-                                break;
-                            }
+                            switch (eventData.type) {
+                            	case 'content_block_delta':
+									const deltaType = eventData.delta?.type
+									if (!deltaType) break;
+                            	    if (deltaType === 'text_delta') {
+                            	        appendDelta(eventData.delta.text);
+                            	    } else if (deltaType === 'input_json_delta') {
+										appendDelta(eventData.delta.partial_json);
+									}
+                            	    break;
+								case 'content_block_start':
+									const content_block = eventData?.content_block 
+									console.log("here ", content_block)
+									if (!content_block) break;
+									switch (content_block.type) {
+										case 'text':
+											addFragmentToLastMessage(content_block)
+											break
+										case 'mcp_tool_result':
+											if (!content_block.content[0]?.text) break;
+											// TODO: Set up an mcp access message with custom xml to json
+											addFragmentToLastMessage({type: "mcp_tool_result", text: "Accessed MCP"})
+											break;
+										case 'tool_use':
+											const toolName = content_block.name
+											if (!toolName) break;
+											if (toolName === "pdf_creation_tool") {
+												addFragmentToLastMessage({type: "artifact", text: ""})
+											}
+									}
+									break;
+								case 'content_block_stop':
+									
+									break;
+                            	case 'tool_use':
+                            	    // This is where you handle the tool call
+                            	    console.log('Tool call received:', eventData.input);
+                            	    // The tool call data is in `eventData.input`
+                            	    // You can now process this tool call, e.g., call your PDF creation logic
+                            	    const toolInput = eventData.input;
+                            	    const toolName = eventData.name;
+                            	    // Add logic to call your tool function here
+                            	    // For example:
+                            	    // if (toolName === 'pdf_creator_tool') {
+                            	    //   createPDF(toolInput);
+                            	    // }
+                            	    break;
+                            	case 'message_start':
+                            	    // Handle message start if needed
+                            	    console.log('Message start event received.');
+                            	    break;
+								case 'message_stop':
+                            	    // Do not cancel the reader here.
+                            	    // The stream might contain further events like tool calls.
+                            	    console.log('Message stop event received.');
+                            	    break;
+                        	}
                         } catch (parseError) {
-                            console.error('Error parsing SSE data:', parseError, 'Raw line:', line);
+							reader.cancel()
+							console.error(parseError)
+							console.log(parseError)
+                            replaceLastWithError("Sorry, something went wrong, please try again!")
+							break;
                         }
                     }
                 }
@@ -144,13 +224,9 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 			// setIsPrevMessageLoading(false);
 			return reader;
 		} catch (error: any) {
-			if (error.name === 'AbortError') {
-                console.log('Fetch aborted.');
-            } else {
-                console.error('Error during streaming from MCP server:', error);
-            }
+			console.log(error)
+			replaceLastWithError("Sorry, something went wrong, please try again!")
 
-			console.error("Error sending message:", error);
 			return { content: "Error sending message", status: 500 };
 		} finally {
             abortControllerRef.current = null;

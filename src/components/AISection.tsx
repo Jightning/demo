@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import aiHeader from '../assets/ai-header.svg'
 import Close from '../assets/close.svg'
@@ -8,74 +8,29 @@ import PersonIcon from '../assets/person-icon.svg'
 
 import AIInput from './AIInput';
 import { AIChatContext } from '../providers/Provider'
-import { useClaudeAPI } from '../hooks/useClaudeAPI'
 
 import Markdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
-import remarkGfm from 'remark-gfm';
-
+import { useTypingEffect } from '../hooks/useTyping'
 
 export const AISection = () => {
     const {isAIChatOpen, setIsAIChatOpen, conversation, resetConversation, isPrevMessageLoading} = useContext(AIChatContext);
-    const [typedLength, setTypedLength] = useState(0);
 
+    const {typedLength, currentContentBlock, lastAssistantIndex} = useTypingEffect(conversation)
+
+    // Autoscroll
     const chatContainerRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
-    // Check if the ref has been attached to the DOM element
-    if (chatContainerRef.current) {
-      // The core logic: set the scrollTop to the scrollHeight
-      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-    }
-  }, [conversation]); 
+        if (chatContainerRef.current) {
+            chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+        }
+    }, [conversation]); 
 
     const resizing = useRef(false);
 
-
-    const lastAssistantIndex = (() => {
-        for (let i = conversation.length - 1; i >= 0; i--) {
-            if (conversation[i].role === "assistant") return i;
-        }
-        return -1;
-    })();
-
-
-    const lastAssistantText = lastAssistantIndex >= 0
-        ? conversation[lastAssistantIndex].content.filter(f => f.type !== "loading_state").map(f => f.text).join("")
-        : "";
-
-    useEffect(() => {
-        if (lastAssistantIndex === -1) {
-            setTypedLength(0);
-            return;
-        }
-        setTypedLength(prev => {
-            if (prev > lastAssistantText.length) return lastAssistantText.length;
-            return prev;
-        });
-    }, [lastAssistantIndex, lastAssistantText.length]);
-
-    // Typing animation
-    useEffect(() => {
-        if (lastAssistantIndex === -1) return;
-        if (typedLength >= lastAssistantText.length) return;
-
-        let delay = 30;
-        if (lastAssistantText.length > 300) {
-            delay = 5;
-        } else if (lastAssistantText.length > 100) {
-            delay = 15;
-        }
-
-        let charsPerTick = 2;
-        if (lastAssistantText.length > 500) charsPerTick = 4;
-
-        const timeout = setTimeout(() => {
-            setTypedLength(prev => Math.min(prev + charsPerTick, lastAssistantText.length));
-        }, delay);
-
-        return () => clearTimeout(timeout);
-    }, [typedLength, lastAssistantText, lastAssistantIndex]);
-
+    // const lastAssistantText = lastAssistantIndex >= 0
+    //     ? conversation[lastAssistantIndex].content.filter(f => f.type === "text").map(f => f.text).join("")
+    //     : "";
 
     return (
         <div
@@ -118,19 +73,27 @@ export const AISection = () => {
                     className="flex-1 w-full border-1 border-grey-lighter rounded-lg overflow-auto mb-3 text-grey-dark leading-[140%] text-[16px] font-normal min-h-0 py-4"
                     ref={chatContainerRef}
                 >
-                   {conversation.map((entry, index) => {
-                        const textFragments = entry.content.filter(f => f.type !== "loading_state").map(f => f.text).join("");
+                   {conversation.map((msg, index) => {
                         const isLoading = index === conversation.length - 1 && isPrevMessageLoading
-                        // if (textFragments.trim() === "" && !isLoading) return null;
-                        let displayText = textFragments;
-                        if (entry.role === "assistant" && index === lastAssistantIndex) {
-                            displayText = textFragments.slice(0, typedLength);
-                        }
                         return (
                             <div key={index} className="w-full p-3 flex items-start gap-2 relative">
-                                <Icon role={entry.role} loading={isLoading} />
-                                <div className="flex-1 min-w-0">
-                                    {displayText && <Markdown remarkPlugins={[remarkBreaks]}>{displayText.replace(/\n/gi, "&nbsp; \n")}</Markdown>}
+                                <Icon role={msg.role} loading={isLoading} />
+                                <div className='flex flex-col'>
+                                    {msg.content.map((entry, idx) => {
+                                        let displayText = entry.text;
+                                        if (displayText && msg.role === "assistant" && idx === currentContentBlock && index === lastAssistantIndex) {
+                                            displayText = displayText.slice(0, typedLength);
+                                        }
+
+                                        return (
+                                            <div className="flex-1 min-w-0" key={idx}>
+                                                {displayText && 
+                                                <Markdown remarkPlugins={[remarkBreaks]}>
+                                                    {displayText.replace(/\n/gi, "&nbsp; \n")}
+                                                </Markdown>}
+                                            </div>
+                                        )
+                                    })}
                                 </div>
                             </div>
                         );
@@ -150,7 +113,7 @@ export const AISection = () => {
 
 
 const Icon = (props: {role: string, loading?: boolean}) => {
-    const className = `w-6 h-6${props.loading ? ' animate-pulse' : ''}`;
+    const className = `w-6 h-6 ${props.loading ? ' animate-pulse ' : ''}`;
     return (
         props.role == "assistant" ? <img
             draggable="false"
