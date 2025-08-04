@@ -7,7 +7,11 @@ export interface AIChatMessageInterface {
     content: {
         type: "text" | "mcp_tool_result" | "artifact",
         text?: string
-        artifact_type?: "pdf"
+        artifact?: {
+            type: string,
+            name: string,
+            content?: string
+        }
     }[]
 };
 export type CallAPIType = { content: string, status: number }

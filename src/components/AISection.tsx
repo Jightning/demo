@@ -12,6 +12,8 @@ import { AIChatContext } from '../providers/Provider'
 import Markdown from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import { useTypingEffect } from '../hooks/useTyping'
+import { MicroArtifact } from './Artifact'
+import type { AIChatMessageInterface } from '../types'
 
 export const AISection = () => {
     const {isAIChatOpen, setIsAIChatOpen, conversation, resetConversation, isPrevMessageLoading} = useContext(AIChatContext);
@@ -79,14 +81,20 @@ export const AISection = () => {
                             <div key={index} className="w-full p-3 flex items-start gap-2 relative">
                                 <Icon role={msg.role} loading={isLoading} />
                                 <div className='flex flex-col'>
-                                    {msg.content.map((entry, idx) => {
+                                    {msg.content.map((entry: AIChatMessageInterface["content"][number], idx) => {
                                         let displayText = entry.text;
                                         if (displayText && msg.role === "assistant" && idx === currentContentBlock && index === lastAssistantIndex) {
                                             displayText = displayText.slice(0, typedLength);
                                         }
-
+                                        if (entry.type === "artifact" || entry.type === "mcp_tool_result") {
+                                            return (
+                                                <div className="flex-1 min-w-0 mb-3" key={idx}>
+                                                    <MicroArtifact artifact={entry}/>
+                                                </div>
+                                            )
+                                        }
                                         return (
-                                            <div className="flex-1 min-w-0" key={idx}>
+                                            <div className="flex-1 min-w-0 mb-3" key={idx}>
                                                 {displayText && 
                                                 <Markdown remarkPlugins={[remarkBreaks]}>
                                                     {displayText.replace(/\n/gi, "&nbsp; \n")}

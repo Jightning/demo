@@ -22,17 +22,29 @@ const availableTools = [
 
 const tools = [
 	{
-  		name: "pdf_creation_tool",
-  		description: "Use this tool to create a PDF document. The input should be a clear, natural language query about what you want the PDF to contain.",
+  		name: "artifact_creation_tool",
+  		description: `Use this tool to create an Artifact. 
+						An Artifact is a large piece of content that will be reviewed and modified by the user. 
+						The input should be a clear, natural language query about what you want the artifact to contain. 
+						Artifacts are usually reports`,
   		input_schema: {
   		  	type: "object",
   		  	properties: {
+				artifact_type: {
+					type: "string",
+					description: "The type of artifact, such as 'report'",
+					enum: ["report"]
+				},
   		   	 	content: {
   		      		type: "string",
-  		     		description: "The content that will be included in the PDF."
-  		    	}
+  		     		description: "The content that will be included in the artifact. This content must strictly relate to the artifact, for example if the artifact is a report, then this must just be the content of the report"
+  		    	},
+				artifact_name: {
+					type: "string",
+					description: "The name of the artifact. Must relate to the content, or potential content of the artifact"
+				}
   		  	},
-  		  	required: ["content"]
+  		  	required: ["artifact_type", "content", "artifact_name"]
   		}
 	}
 ]

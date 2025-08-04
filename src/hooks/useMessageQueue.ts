@@ -138,6 +138,8 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 		    const decoder = new TextDecoder('utf-8');
             let buffer = '';
 
+			let toolInputBuffer = '';
+			let hasAddedMetadata = false;
 
 			while (true) {
 				const { done, value } = await reader.read();
@@ -160,8 +162,24 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 									if (!deltaType) break;
                             	    if (deltaType === 'text_delta') {
                             	        appendDelta(eventData.delta.text);
+									// Adding artifact
                             	    } else if (deltaType === 'input_json_delta') {
-										appendDelta(eventData.delta.partial_json);
+										toolInputBuffer += eventData.delta.partial_json;
+										try {
+											const partialInput = JSON.parse(toolInputBuffer + "}");
+											if (partialInput.artifact_name && partialInput.artifact_type && !hasAddedMetadata) {
+												addFragmentToLastMessage({
+													type: "artifact",
+													artifact: {
+														type: partialInput.artifact_type,
+														name: partialInput.artifact_name
+													}
+												});
+												hasAddedMetadata = true;
+											}
+										} catch (e) {
+
+										}
 									}
                             	    break;
 								case 'content_block_start':
@@ -172,15 +190,26 @@ export const useMessageQueue = (initialConversation: AIChatMessageInterface[]) =
 										case 'text':
 											addFragmentToLastMessage(content_block)
 											break
+										case 'mcp_tool_use':
+											addFragmentToLastMessage(
+												{
+													type: "mcp_tool_result", 
+													artifact: {
+														name: content_block.name,
+														type: "MCP Tool Result"
+													}
+												}
+											)
+											break;
 										case 'mcp_tool_result':
 											if (!content_block.content[0]?.text) break;
 											// TODO: Set up an mcp access message with custom xml to json
-											addFragmentToLastMessage({type: "mcp_tool_result", text: "Accessed MCP"})
+											
 											break;
 										case 'tool_use':
 											const toolName = content_block.name
 											if (!toolName) break;
-											if (toolName === "pdf_creation_tool") {
+											if (toolName === "artifact_creation_tool") {
 												addFragmentToLastMessage({type: "artifact", text: ""})
 											}
 									}
